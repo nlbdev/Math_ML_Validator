@@ -11,6 +11,7 @@ This application scans EPUB files and validates MathML content based on customiz
 - Supports running only the rules tagged with a given library, language and/or MathML version
 - Can rewrite existing reports on every run (`overwrite_reports = yes`)
 - Outputs JSON and HTML validation reports; each report shows the group, filters and rules it was made with
+- Line numbers in the HTML report link to a page with the whole file, with that line highlighted
 
 ## Processing Flow
 1. Optionally load settings from `settings.txt`, then the rules of a group from `groups.txt` or the rule IDs from `rules.txt`.
@@ -18,7 +19,7 @@ This application scans EPUB files and validates MathML content based on customiz
 3. Open each EPUB as a ZIP archive.
 4. Parse HTML/XHTML/XML files.
 5. Run MathML validation rules.
-6. Produce JSON and HTML summary reports.
+6. Produce JSON and HTML summary reports, and a source page for each file with issues.
 
 ## Setup
 Instructions on how to download and run the validator can be found here: [How to download and run the validator](https://github.com/nlbdev/Math_ML_Validator/blob/master/doc/build-csharp-from-github.md).
@@ -107,6 +108,28 @@ The top of every HTML report shows what the report was made with: the group (or 
 the library, language and MathML version filters ("any" when not set), how many rules ran (for example
 "4 of 30", with the rule IDs in a fold-out list) and the date of the run. The JSON report has the same
 information in its `Run` field.
+
+### Line links and source pages
+In the HTML report, the line number of each issue is a link. It opens the whole XHTML file in a second tab, with
+that line highlighted and the other lines with issues marked in red (hover over one to see its rules).
+A parse error links to the line where the XML breaks.
+
+The file is not copied into the report. Each XHTML file with at least one issue gets its own page. All pages
+are in one `src` folder next to the reports, with one folder per book, so the reports stay small and a page
+only loads when you click:
+```
+C:/mathml_validator/report/html/book_summary.html
+C:/mathml_validator/report/html/src/book/OEBPS_chapter1.xhtml.html
+```
+Notes:
+- The page name is the path inside the EPUB with `/` replaced by `_`, plus `.html`. If two files would get the
+  same name, `_2`, `_3` ... is added. Files without issues get no page.
+- The pages are plain HTML without JavaScript, so they work when the report is opened from disk.
+  A page is about twice the size of its XHTML file.
+- Keep the summaries and the `src` folder together when you move or share reports. Without it the reports
+  still work; only the links do not.
+- With `overwrite_reports = yes` the pages are rewritten. Old pages are never deleted: a page for a file that
+  no longer has issues stays, but nothing links to it.
 
 ## Regression check
 `tools/RegressionCheck` is a small separate program for developers. It runs **every** rule in `Tests.cs` on the

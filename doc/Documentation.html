@@ -90,6 +90,7 @@
     <li>A quick <strong>pre-check</strong> skips any EPUB entry that contains no MathML markup, avoiding unnecessary XML parsing.</li>
     <li>If a summary HTML for an EPUB already exists, that file is <strong>skipped</strong> to avoid redundant processing, unless <code>overwrite_reports = yes</code> is set in <code>settings.txt</code>.</li>
     <li>Every report shows the <strong>run settings</strong> it was made with: group, filters, the rules that ran and the date.</li>
+    <li>In the HTML summary, each <strong>line number links to a source page</strong> of the file, with that line highlighted. The source pages are separate files in one <code>src</code> folder next to the summaries, so the summary stays small.</li>
     <li>Errors at any level (ZIP open, entry parse, rule execution) are <strong>captured as issue entries</strong> rather than crashing the run.</li>
     <li>Rules return <code>XElement</code> objects, optionally wrapped in a <code>&lt;Context&gt;</code> element for richer snippet/line reporting.</li>
   </ul>
@@ -100,7 +101,7 @@
     <tr><th>File</th><th>Responsibility</th><th>Key Types / Methods</th></tr>
     <tr>
       <td><code>Program.cs</code></td>
-      <td>Entry point. Orchestrates discovery, validation loop, and report writing.</td>
+      <td>Entry point. Orchestrates discovery, validation loop, and report writing (JSON, HTML summary and source pages).</td>
       <td><code>Program.Main()</code></td>
     </tr>
     <tr>
@@ -120,8 +121,8 @@
     </tr>
     <tr>
       <td><code>EpubValidator.cs</code></td>
-      <td>Opens a single ZIP entry, parses XML, runs each active rule, and builds <code>IssueEntry</code> objects.</td>
-      <td><code>EpubValidator.ValidateEntry()</code></td>
+      <td>Opens a single ZIP entry, parses XML, runs each active rule, and builds <code>IssueEntry</code> objects. Also reads an entry's text for its source page.</td>
+      <td><code>EpubValidator.ValidateEntry()</code>, <code>ReadText()</code></td>
     </tr>
     <tr>
       <td><code>XmlHelpers.cs</code></td>
@@ -130,8 +131,8 @@
     </tr>
     <tr>
       <td><code>HtmlReportWriter.cs</code></td>
-      <td>Generates a self-contained HTML summary page from an <code>EpubReport</code>.</td>
-      <td><code>WriteHtmlSummary()</code>, <code>MakeSafeFileName()</code>, <code>HtmlEscape()</code></td>
+      <td>Generates a self-contained HTML summary page from an <code>EpubReport</code>, and one source page per entry with issues.</td>
+      <td><code>WriteHtmlSummary()</code>, <code>WriteSourcePage()</code>, <code>SourcePageName()</code>, <code>MakeSafeFileName()</code>, <code>HtmlEscape()</code></td>
     </tr>
   </table>
 
@@ -362,7 +363,7 @@
 
       <rect x="230" y="1092" width="440" height="46" rx="8" fill="#31473A"/>
       <text x="450" y="1112" text-anchor="middle" fill="#EDF4F2" font-weight="bold">Write Reports</text>
-      <text x="450" y="1128" text-anchor="middle" fill="#cfeadc" font-size="11">JsonSerializer → .json | HtmlReportWriter → .html</text>
+      <text x="450" y="1128" text-anchor="middle" fill="#cfeadc" font-size="11">JsonSerializer → .json | HtmlReportWriter → .html + source pages</text>
 
       <line x1="450" y1="1138" x2="450" y2="1161" stroke="#555" stroke-width="2" marker-end="url(#arr)"/>
 
@@ -388,7 +389,7 @@
   <p>Before any XML parsing, <code>EpubValidator.ValidateEntry()</code> performs a fast string scan:</p>
   <ul>
     <li>If the content contains neither <code>&lt;math</code> nor the MathML namespace URI, the entry is skipped immediately.</li>
-    <li>If XML parsing fails, an <code>entry-parse-error</code> issue is recorded and the entry processing stops.</li>
+    <li>If XML parsing fails, an <code>entry-parse-error</code> issue is recorded with the line and column of the XML error, and the entry processing stops.</li>
   </ul>
 
   <h3>5.2 Rule Return Contract</h3>
@@ -561,11 +562,25 @@ mathml_version = MathML3</code></pre>
 
   <h3>HTML Summary (<code>report/html/&lt;name&gt;_summary.html</code>)</h3>
   <ul>
-    <li>Self-contained HTML with embedded CSS — no external dependencies.</li>
+    <li>Self-contained HTML with embedded CSS — no external dependencies. Only the line links need the <code>src</code> folder next to it.</li>
     <li>A <strong>Run settings</strong> box at the top: group (or "none (rules from rules.txt)"), library, language and MathML version ("any" when not set), rules run (for example "4 of 30", with the IDs in a fold-out list) and the date.</li>
     <li>Issues grouped by <strong>rule ID</strong>, showing occurrence count in the header.</li>
     <li>Each occurrence shows: entry path, line/column, a collapsible code snippet, and the exact offending node highlighted in a red border.</li>
+    <li>The line number is a link to the entry's source page (see below).</li>
     <li><code>xmlns</code> declarations are stripped from snippets to reduce visual clutter.</li>
+  </ul>
+
+  <h3>Source Pages (<code>report/html/src/&lt;name&gt;/</code>)</h3>
+  <ul>
+    <li>One page per XHTML file that has at least one issue, with the whole file as text and its line numbers. Files without issues get no page.</li>
+    <li>All pages are in one <code>src</code> folder next to the summaries, with one folder per book, so <code>report/html</code> holds only the summaries and <code>src</code>.</li>
+    <li>The page name is the path inside the EPUB with <code>/</code> and the other characters that are not allowed in file names replaced by <code>_</code>, plus <code>.html</code> (for example <code>OEBPS_chapter1.xhtml.html</code>). The name never contains a folder, so an entry name such as <code>../x</code> cannot write outside the folder. If two files would get the same name, the second gets <code>_2</code>, the third <code>_3</code>, and so on.</li>
+    <li>A line number in the summary links to <code>&lt;page&gt;#L42</code>. The page opens in a second tab that is reused for every click, with line 42 highlighted and about ten lines above it in view. A "Back to the report" link is at the top.</li>
+    <li>All other lines with issues are marked in red; hovering over one shows its rule IDs. A parse error links to the line where the XML breaks.</li>
+    <li>The page uses the same text and the same line counting (CRLF, LF or CR) as the parser, so line 42 in the summary is line 42 on the page.</li>
+    <li>Plain HTML and CSS without JavaScript, so the pages work when opened from disk. A page is about twice the size of its XHTML file.</li>
+    <li>With <code>overwrite_reports = yes</code> the pages are rewritten. Old pages are never deleted: a page for a file that no longer has issues stays, but nothing links to it.</li>
+    <li>Keep the summaries and the <code>src</code> folder together when moving or sharing reports. Without it the summaries still work; only the links do not.</li>
   </ul>
 
   <!-- ═══════════════════════════════════ XMLHELPERS ═══════════════════════════════════ -->
@@ -613,7 +628,12 @@ mathml_version = MathML3</code></pre>
     │   └── book2.report.json
     └── html\
         ├── book1_summary.html
-        └── book2_summary.html</code></pre>
+        ├── book2_summary.html
+        └── src\                   ← source pages: one folder per book, one page per XHTML file with issues
+            ├── book1\
+            │   └── OEBPS_chapter1.xhtml.html
+            └── book2\
+                └── OEBPS_chapter3.xhtml.html</code></pre>
 
   <div class="box warn">
     <strong>⚠️ Re-run behaviour:</strong> If a <code>_summary.html</code> file already exists for an EPUB, that EPUB is <strong>skipped</strong> on the next run. Delete the HTML file, or set <code>overwrite_reports = yes</code> in <code>settings.txt</code>, to force re-validation.

@@ -11,7 +11,9 @@
 //     or a group from groups.txt when settings.txt names one
 //   - Skips EPUB files that already have a generated HTML summary,
 //     unless settings.txt says overwrite_reports = yes
-//   - Writes per-file JSON and HTML reports to output folders
+//   - Writes per-file JSON and HTML reports to output folders,
+//     plus a source page for each entry with issues (in src\<name>
+//     next to the summaries); the summary's line numbers link to them
 //
 // Split across:
 //   - Program.cs          : entry point and orchestration
@@ -127,6 +129,11 @@ class Program
             var jsonPath = Path.Combine(jsonFolder, safeName + ".report.json");
             var htmlPath = Path.Combine(htmlFolder, safeName + "_summary.html");
 
+            // Source pages: one per entry with issues, in src\<name> next to the summaries.
+            // The summary's line numbers link to them. Old pages are overwritten, never deleted.
+            var sourceFolder = Path.Combine(htmlFolder, "src", safeName);
+            var sourceLink = "src/" + safeName;   // the same folder, as a link from the summary
+
             // If corresponding summary HTML already exists, skip validation (unless overwrite_reports = yes)
             if (File.Exists(htmlPath))
             {
@@ -142,6 +149,10 @@ class Program
 
             // Initialize a new report object for this EPUB
             var report = new EpubReport { FileName = fileName, FilePath = epubPath, Run = runInfo, Issues = new List<IssueEntry>() };
+
+            // Entry path → its source page (relative to the summary), and the page names used so far
+            var sourcePages = new Dictionary<string, string>();
+            var usedPageNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             try
             {
@@ -161,6 +172,24 @@ class Program
                     {
                         var entryIssues = EpubValidator.ValidateEntry(entry, ActiveTests);
                         report.Issues.AddRange(entryIssues);
+
+                        // Write the source page that this entry's line numbers link to
+                        if (entryIssues.Any(i => i.Line > 0))
+                        {
+                            try
+                            {
+                                Directory.CreateDirectory(sourceFolder);
+                                var pageName = HtmlReportWriter.SourcePageName(entry.FullName, usedPageNames);
+                                HtmlReportWriter.WriteSourcePage(Path.Combine(sourceFolder, pageName), fileName, entry.FullName,
+                                                                 "../../" + Path.GetFileName(htmlPath), EpubValidator.ReadText(entry), entryIssues);
+                                sourcePages[entry.FullName] = sourceLink + "/" + pageName;
+                            }
+                            catch (Exception exPage)
+                            {
+                                // The report is still written; only this entry's line numbers get no link
+                                Console.WriteLine($"  Could not write the source page for {entry.FullName}: {exPage.Message}");
+                            }
+                        }
                     }
                     catch (Exception exEntry)
                     {
@@ -198,9 +227,10 @@ class Program
                 // Serialize the report to indented JSON and write the HTML summary page
                 var j = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(jsonPath, j);
-                HtmlReportWriter.WriteHtmlSummary(report, htmlPath);
+                HtmlReportWriter.WriteHtmlSummary(report, htmlPath, sourcePages);
                 Console.WriteLine($"  JSON saved: {jsonPath}");
                 Console.WriteLine($"  HTML saved: {htmlPath}");
+                if (sourcePages.Count > 0) Console.WriteLine($"  Source pages: {sourcePages.Count} in {sourceFolder}");
             }
             catch (Exception exWrite)
             {
