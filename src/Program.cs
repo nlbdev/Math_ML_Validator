@@ -7,8 +7,10 @@
 // and produces JSON and HTML reports for each file.
 //
 // Key behaviors:
-//   - Reads optional rules.txt to filter which tests to run
-//   - Skips EPUB files that already have a generated HTML summary
+//   - Reads optional rules.txt to filter which tests to run,
+//     or a group from groups.txt when settings.txt names one
+//   - Skips EPUB files that already have a generated HTML summary,
+//     unless settings.txt says overwrite_reports = yes
 //   - Writes per-file JSON and HTML reports to output folders
 //
 // Split across:
@@ -47,28 +49,56 @@ class Program
     // Path to the optional rules file that controls which tests are active
     static string rulesFile = Path.Combine(inputFolder, "rules.txt");
 
-    // Path to the optional settings file that can set the library/language/MathML version filter
+    // Path to the optional groups file: named groups of rule IDs, chosen with "group =" in settings.txt
+    static string groupsFile = Path.Combine(inputFolder, "groups.txt");
+
+    // Path to the optional settings file that can set the filter, the group and overwrite_reports
     static string settingsFile = Path.Combine(inputFolder, "settings.txt");
 
-    // Optional filters — run only the rules tagged with this Library / Language / MathML version.
-    // null or empty = no filtering (previous behaviour: run every active rule).
-    // Set here in code, or in settings.txt:  library = tibi / language = no / mathml_version = MathML3
-    static string? filterLibrary = null;
-    static string? filterLanguage = null;
-    static string? filterMathMLVersion = null;
+    // Run settings. Set here in code, or in settings.txt (settings.txt wins when it gives a value):
+    //   library = tibi / language = no / mathml_version = MathML3  — run only the rules tagged with these.
+    //       null or empty = no filtering (previous behaviour: run every active rule).
+    //   group = tibi-basic  — run the rules of this group in groups.txt instead of rules.txt.
+    //   overwrite_reports = yes  — check every EPUB again and rewrite its reports.
+    //       false = skip EPUBs that already have a summary HTML (previous behaviour).
+    static RunSettings settings = new RunSettings
+    {
+        Library = null,
+        Language = null,
+        MathMLVersion = null,
+        Group = null,
+        OverwriteReports = false
+    };
 
     /// <summary>
     /// Entry point. Loads optional rules, discovers EPUB files, validates each one,
     /// and writes JSON + HTML reports.
     /// </summary>
-    /// <returns>Exit code: 0 = success, 2 = input folder missing</returns>
+    /// <returns>Exit code: 0 = success, 2 = input folder missing or the group setting is wrong</returns>
     static int Main()
     {
-        // Optional settings.txt overrides for the library/language/MathML version filter
-        RulesLoader.LoadFilterSettings(settingsFile, ref filterLibrary, ref filterLanguage, ref filterMathMLVersion);
+        // Optional settings.txt overrides for the filter, the group and overwrite_reports
+        RulesLoader.LoadSettings(settingsFile, settings);
 
-        // Load active test rules from rules.txt, then keep only those matching the requested filters
-        List<TestRule> ActiveTests = RulesLoader.Load(rulesFile, htmlFolder, filterLibrary, filterLanguage, filterMathMLVersion);
+        // Load active test rules from the group or rules.txt, then keep only those matching the requested filters
+        List<TestRule>? ActiveTests = RulesLoader.Load(rulesFile, groupsFile, htmlFolder, settings);
+        if (ActiveTests == null)
+        {
+            // The group setting is wrong; RulesLoader has printed why
+            return 2;
+        }
+
+        // What this run used, shown at the top of every report
+        var runInfo = new RunInfo
+        {
+            Group = string.IsNullOrWhiteSpace(settings.Group) ? null : settings.Group.Trim(),
+            Library = string.IsNullOrWhiteSpace(settings.Library) ? null : settings.Library.Trim(),
+            Language = string.IsNullOrWhiteSpace(settings.Language) ? null : settings.Language.Trim(),
+            MathMLVersion = string.IsNullOrWhiteSpace(settings.MathMLVersion) ? null : settings.MathMLVersion.Trim(),
+            RuleIds = ActiveTests.Select(t => t.Id).ToList(),
+            RulesAvailable = TESTS.Count,
+            Date = DateTime.Now
+        };
 
         // Verify the input folder exists before proceeding
         if (!Directory.Exists(inputFolder))
@@ -97,17 +127,21 @@ class Program
             var jsonPath = Path.Combine(jsonFolder, safeName + ".report.json");
             var htmlPath = Path.Combine(htmlFolder, safeName + "_summary.html");
 
-            // If corresponding summary HTML already exists, skip validation
+            // If corresponding summary HTML already exists, skip validation (unless overwrite_reports = yes)
             if (File.Exists(htmlPath))
             {
-                Console.WriteLine($"Skipping {fileName} because summary already exists: {htmlPath}");
-                continue;
+                if (!settings.OverwriteReports)
+                {
+                    Console.WriteLine($"Skipping {fileName} because summary already exists: {htmlPath}");
+                    continue;
+                }
+                Console.WriteLine($"Overwriting report for {fileName} (overwrite_reports = yes)");
             }
 
             Console.WriteLine($"Processing: {fileName}");
 
             // Initialize a new report object for this EPUB
-            var report = new EpubReport { FileName = fileName, FilePath = epubPath, Issues = new List<IssueEntry>() };
+            var report = new EpubReport { FileName = fileName, FilePath = epubPath, Run = runInfo, Issues = new List<IssueEntry>() };
 
             try
             {

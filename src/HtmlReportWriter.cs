@@ -2,14 +2,16 @@
 // HtmlReportWriter.cs
 // Generates the HTML summary report for a validated EPUB file.
 //
-// Produces a self-contained HTML page that groups validation
-// issues by rule, shows occurrence counts, and renders
-// collapsible MathML snippets with highlighted exact nodes.
+// Produces a self-contained HTML page that shows the run settings
+// (group, filters, rules run), groups validation issues by rule,
+// shows occurrence counts, and renders collapsible MathML
+// snippets with highlighted exact nodes.
 //
 // Also contains file-name sanitization and HTML escaping helpers.
 // ============================================================
 
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -61,6 +63,9 @@ static class HtmlReportWriter
         tw.WriteLine("    .snippet { margin-top:8px; padding:8px; background:#fff; border:1px solid #ddd; overflow:auto; }");
         tw.WriteLine("    .node { display:inline-block; padding:4px; border:2px solid #c33; background:#fff0f0; color:#900; border-radius:4px; }");
         tw.WriteLine("    code { white-space: pre-wrap; font-family: Consolas, 'Courier New', monospace; font-size:0.9rem; }");
+        tw.WriteLine("    .run { display:inline-block; margin: 4px 0 10px; padding: 8px 12px; background:#EDF4F2; border:1px solid #31473A; }");
+        tw.WriteLine("    .run th { text-align:left; vertical-align:top; padding: 2px 16px 2px 0; }");
+        tw.WriteLine("    .run td { padding: 2px 0; }");
         tw.WriteLine("  </style>");
         tw.WriteLine("</head>");
         tw.WriteLine("<body>");
@@ -69,6 +74,28 @@ static class HtmlReportWriter
         tw.WriteLine($"  <h1>Validation summary for {HtmlEscape(report.FileName)}</h1>");
         tw.WriteLine($"  <p><strong>Path:</strong> {HtmlEscape(report.FilePath)}</p>");
         tw.WriteLine($"  <p><strong>Total issues:</strong> {report.Issues.Count}</p>");
+
+        // Run settings: which group, filters and rules made this report
+        if (report.Run != null)
+        {
+            var run = report.Run;
+            string AnyIfEmpty(string? v) => string.IsNullOrWhiteSpace(v) ? "any" : HtmlEscape(v);
+            var group = string.IsNullOrWhiteSpace(run.Group) ? "none (rules from rules.txt)" : HtmlEscape(run.Group);
+
+            tw.WriteLine("  <div class=\"run\">");
+            tw.WriteLine("    <strong>Run settings</strong>");
+            tw.WriteLine("    <table>");
+            tw.WriteLine($"      <tr><th>Group</th><td>{group}</td></tr>");
+            tw.WriteLine($"      <tr><th>Library</th><td>{AnyIfEmpty(run.Library)}</td></tr>");
+            tw.WriteLine($"      <tr><th>Language</th><td>{AnyIfEmpty(run.Language)}</td></tr>");
+            tw.WriteLine($"      <tr><th>MathML version</th><td>{AnyIfEmpty(run.MathMLVersion)}</td></tr>");
+            tw.WriteLine($"      <tr><th>Rules run</th><td>{run.RuleIds.Count} of {run.RulesAvailable}");
+            tw.WriteLine($"        <details><summary>Show rule IDs</summary><code>{string.Join("<br/>", run.RuleIds.Select(HtmlEscape))}</code></details></td></tr>");
+            tw.WriteLine($"      <tr><th>Date</th><td>{run.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}</td></tr>");
+            tw.WriteLine("    </table>");
+            tw.WriteLine("  </div>");
+        }
+
         tw.WriteLine("  <hr/>");
 
         if (!report.Issues.Any())

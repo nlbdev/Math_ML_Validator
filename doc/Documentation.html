@@ -85,9 +85,11 @@
   <h3>Key Design Decisions</h3>
   <ul>
     <li>Rules are <strong>externally configurable</strong> via <code>rules.txt</code> — no recompilation needed to change which tests run.</li>
+    <li>Named <strong>groups of rules</strong> live in one file, <code>groups.txt</code>; <code>group = name</code> in <code>settings.txt</code> runs a group instead of <code>rules.txt</code>.</li>
     <li>Each rule can be <strong>tagged</strong> with a <code>Library</code>, <code>Language</code> and <code>MathML_version</code>, so a run can be narrowed to one target audience through <code>settings.txt</code>.</li>
     <li>A quick <strong>pre-check</strong> skips any EPUB entry that contains no MathML markup, avoiding unnecessary XML parsing.</li>
-    <li>If a summary HTML for an EPUB already exists, that file is <strong>skipped</strong> to avoid redundant processing.</li>
+    <li>If a summary HTML for an EPUB already exists, that file is <strong>skipped</strong> to avoid redundant processing, unless <code>overwrite_reports = yes</code> is set in <code>settings.txt</code>.</li>
+    <li>Every report shows the <strong>run settings</strong> it was made with: group, filters, the rules that ran and the date.</li>
     <li>Errors at any level (ZIP open, entry parse, rule execution) are <strong>captured as issue entries</strong> rather than crashing the run.</li>
     <li>Rules return <code>XElement</code> objects, optionally wrapped in a <code>&lt;Context&gt;</code> element for richer snippet/line reporting.</li>
   </ul>
@@ -104,12 +106,12 @@
     <tr>
       <td><code>Models.cs</code></td>
       <td>Plain data classes shared across all modules.</td>
-      <td><code>EpubReport</code>, <code>IssueEntry</code></td>
+      <td><code>EpubReport</code>, <code>IssueEntry</code>, <code>RunSettings</code>, <code>RunInfo</code></td>
     </tr>
     <tr>
       <td><code>RulesLoader.cs</code></td>
-      <td>Reads <code>rules.txt</code> and <code>settings.txt</code>, filters the <code>TESTS</code> list by rule ID and by library / language / MathML version, writes template files when none exist.</td>
-      <td><code>RulesLoader.Load()</code>, <code>Filter()</code>, <code>LoadFilterSettings()</code>, <code>WriteTestsList()</code></td>
+      <td>Reads <code>settings.txt</code>, <code>groups.txt</code> and <code>rules.txt</code>, selects the <code>TESTS</code> by group or rule ID, then filters them by library / language / MathML version, writes template files when none exist.</td>
+      <td><code>RulesLoader.Load()</code>, <code>LoadByGroups()</code>, <code>ReadGroups()</code>, <code>Filter()</code>, <code>LoadSettings()</code>, <code>WriteTestsList()</code></td>
     </tr>
     <tr>
       <td><code>Tests.cs</code></td>
@@ -142,8 +144,24 @@
       <tr><th>Property</th><th>Type</th><th>Description</th></tr>
       <tr><td><code>FileName</code></td><td>string</td><td>Bare file name, e.g. <code>book.epub</code></td></tr>
       <tr><td><code>FilePath</code></td><td>string</td><td>Full file system path to the EPUB</td></tr>
+      <tr><td><code>Run</code></td><td>RunInfo</td><td>The group, filters and rules this report was made with</td></tr>
       <tr><td><code>Issues</code></td><td>List&lt;IssueEntry&gt;</td><td>All issues found across every entry in this EPUB</td></tr>
     </table>
+  </div>
+  <div class="box">
+    <h3>RunInfo</h3>
+    <p>What a report was made with. Shown in the "Run settings" box at the top of the HTML report.</p>
+    <table>
+      <tr><th>Property</th><th>Type</th><th>Description</th></tr>
+      <tr><td><code>Group</code></td><td>string</td><td>The group name(s) from <code>settings.txt</code>, or null when the rules came from <code>rules.txt</code></td></tr>
+      <tr><td><code>Library</code></td><td>string</td><td>The library filter, or null for no filter</td></tr>
+      <tr><td><code>Language</code></td><td>string</td><td>The language filter, or null for no filter</td></tr>
+      <tr><td><code>MathMLVersion</code></td><td>string</td><td>The MathML version filter, or null for no filter</td></tr>
+      <tr><td><code>RuleIds</code></td><td>List&lt;string&gt;</td><td>The IDs of the rules that ran</td></tr>
+      <tr><td><code>RulesAvailable</code></td><td>int</td><td>The number of rules in <code>Tests.cs</code></td></tr>
+      <tr><td><code>Date</code></td><td>DateTime</td><td>When the run started</td></tr>
+    </table>
+    <p><code>RunSettings</code> holds the values read from <code>settings.txt</code>: <code>Library</code>, <code>Language</code>, <code>MathMLVersion</code>, <code>Group</code> and <code>OverwriteReports</code>.</p>
   </div>
   <div class="box">
     <h3>IssueEntry</h3>
@@ -197,7 +215,7 @@
       <!-- Load rules.txt -->
       <rect x="290" y="86" width="320" height="46" rx="8" fill="#31473A"/>
       <text x="450" y="107" text-anchor="middle" fill="#EDF4F2" font-weight="bold">RulesLoader.Load()</text>
-      <text x="450" y="123" text-anchor="middle" fill="#cfeadc" font-size="11">Read rules.txt + settings.txt → filter TESTS</text>
+      <text x="450" y="123" text-anchor="middle" fill="#cfeadc" font-size="11">Read settings.txt + group or rules.txt → filter TESTS</text>
 
       <line x1="450" y1="132" x2="450" y2="155" stroke="#555" stroke-width="2" marker-end="url(#arr)"/>
 
@@ -436,12 +454,12 @@
                   .Where(math => /* your condition */);
     }
 },</code></pre>
-    <p>Then add the rule ID to <code>rules.txt</code> to activate it, or delete <code>rules.txt</code> to run all rules. The tags are optional — leave them out unless the rule really is specific to one library, language or MathML version.</p>
+    <p>Then add the rule ID to <code>rules.txt</code> to activate it, or delete <code>rules.txt</code> to run all rules. Also add it to the groups in <code>groups.txt</code> that should run it. The tags are optional — leave them out unless the rule really is specific to one library, language or MathML version.</p>
   </div>
 
   <!-- ═══════════════════════════════════ RULES.TXT ═══════════════════════════════════ -->
-  <h2>7. rules.txt &amp; settings.txt Configuration</h2>
-  <p>Two independent filters are applied, in this order: first <code>rules.txt</code> selects rules <em>by ID</em>, then <code>settings.txt</code> narrows that selection <em>by tag</em>. Both files are optional and live next to the EPUB files.</p>
+  <h2>7. rules.txt, groups.txt &amp; settings.txt Configuration</h2>
+  <p>Two independent filters are applied, in this order: first <code>rules.txt</code> selects rules <em>by ID</em> (or, when <code>settings.txt</code> names a group, <code>groups.txt</code> selects the rules of that group), then <code>settings.txt</code> narrows that selection <em>by tag</em>. All three files are optional and live next to the EPUB files.</p>
 
   <h3>rules.txt — filter by rule ID</h3>
   <table>
@@ -458,13 +476,39 @@
 math-wrong-number-of-children-2
 math-wrong-number-of-children-3</code></pre>
 
-  <h3>settings.txt — filter by library / language / MathML version</h3>
+  <h3>groups.txt — named groups of rule IDs</h3>
+  <p>All groups are kept in one file, so the team can change them before a run without changing the code. A <code>Group = name</code> line starts a group; the rule IDs below it, one per line, belong to that group until the next <code>Group =</code> line. The same rule ID may be in several groups. <code>#</code> starts a comment, and group names are case-insensitive. A group is chosen with <code>group = name</code> in <code>settings.txt</code>; several groups can be given, separated by commas.</p>
+  <table>
+    <tr><th>Scenario</th><th>Behaviour</th></tr>
+    <tr><td>No <code>group</code> in <code>settings.txt</code></td><td><code>rules.txt</code> is used, exactly as before.</td></tr>
+    <tr><td><code>group</code> is set</td><td>Only the rules of the group(s) run; <code>rules.txt</code> is not used.</td></tr>
+    <tr><td><code>groups.txt</code> does not exist</td><td>A commented-out example listing every rule ID is written. If a group is set, the run stops (exit code 2).</td></tr>
+    <tr><td>Group not in the file</td><td>The run stops (exit code 2) and lists the groups that are there.</td></tr>
+    <tr><td>Groups hold no known rule ID</td><td>The run stops (exit code 2).</td></tr>
+    <tr><td>Unknown rule ID (typo)</td><td>Warning with the line number; the ID is ignored.</td></tr>
+    <tr><td>ID before the first <code>Group =</code>, <code>Group =</code> without a name, empty group</td><td>Warning with the line number.</td></tr>
+    <tr><td>Group name used twice</td><td>Warning; the two lists are merged.</td></tr>
+  </table>
+
+  <pre><code># groups.txt example
+Group = tibi-basic
+math-mfenced
+math-hyphen-minus-used
+math-missing-invisible-times
+
+Group = tibi-extra
+math-hyphen-minus-used
+math-missing-invisible-times</code></pre>
+
+  <h3>settings.txt — filter by library / language / MathML version, group, overwrite</h3>
   <p>One <code>key = value</code> per line; <code>#</code> starts a comment. Keys are case-insensitive, and <code>_</code> and <code>-</code> in key names are ignored (<code>mathml_version</code>, <code>mathml-version</code> and <code>mathmlversion</code> all work).</p>
   <table>
     <tr><th>Key</th><th>Example</th><th>Effect</th></tr>
     <tr><td><code>library</code></td><td><code>library = tibi</code></td><td>Only rules tagged <code>tibi</code> (plus untagged rules) run</td></tr>
     <tr><td><code>language</code></td><td><code>language = no</code></td><td>Only rules tagged <code>no</code> (plus untagged rules) run</td></tr>
     <tr><td><code>mathml_version</code></td><td><code>mathml_version = MathML3</code></td><td>Only rules tagged <code>MathML3</code> (plus untagged rules) run</td></tr>
+    <tr><td><code>group</code></td><td><code>group = tibi-basic, tibi-extra</code></td><td>Run the rules of these groups in <code>groups.txt</code> instead of <code>rules.txt</code></td></tr>
+    <tr><td><code>overwrite_reports</code></td><td><code>overwrite_reports = yes</code></td><td>Check every EPUB again and rewrite its reports. <code>yes</code>/<code>true</code>/<code>1</code> or <code>no</code>/<code>false</code>/<code>0</code>; missing, empty or not understood = <code>no</code> (skip)</td></tr>
   </table>
   <table>
     <tr><th>Scenario</th><th>Behaviour</th></tr>
@@ -482,7 +526,7 @@ language       = no
 mathml_version = MathML3</code></pre>
 
   <div class="box info">
-    <p>The same values can be set in code instead, via <code>filterLibrary</code>, <code>filterLanguage</code> and <code>filterMathMLVersion</code> in <code>Program.cs</code>; a non-empty value in <code>settings.txt</code> overrides them.</p>
+    <p>The same values can be set in code instead, via <code>settings</code> in <code>Program.cs</code>; a non-empty value in <code>settings.txt</code> overrides them.</p>
     <p>To make untagged rules be <em>skipped</em> when a filter is set, instead of treated as generic, set <code>IncludeUntaggedRules = false</code> in <code>RulesLoader.cs</code>.</p>
   </div>
 
@@ -493,6 +537,15 @@ mathml_version = MathML3</code></pre>
   <pre><code>{
   "FileName": "book.epub",
   "FilePath": "C:\\mathml_validator\\book.epub",
+  "Run": {
+    "Group": "tibi-basic",
+    "Library": null,
+    "Language": null,
+    "MathMLVersion": null,
+    "RuleIds": [ "math-hyphen-minus-used", "math-mfenced" ],
+    "RulesAvailable": 30,
+    "Date": "2026-11-29T13:04:00"
+  },
   "Issues": [
     {
       "EntryPath": "OEBPS/chapter1.xhtml",
@@ -509,6 +562,7 @@ mathml_version = MathML3</code></pre>
   <h3>HTML Summary (<code>report/html/&lt;name&gt;_summary.html</code>)</h3>
   <ul>
     <li>Self-contained HTML with embedded CSS — no external dependencies.</li>
+    <li>A <strong>Run settings</strong> box at the top: group (or "none (rules from rules.txt)"), library, language and MathML version ("any" when not set), rules run (for example "4 of 30", with the IDs in a fold-out list) and the date.</li>
     <li>Issues grouped by <strong>rule ID</strong>, showing occurrence count in the header.</li>
     <li>Each occurrence shows: entry path, line/column, a collapsible code snippet, and the exact offending node highlighted in a red border.</li>
     <li><code>xmlns</code> declarations are stripped from snippets to reduce visual clutter.</li>
@@ -549,7 +603,8 @@ mathml_version = MathML3</code></pre>
   <h2>10. Folder Structure</h2>
   <pre><code>C:\mathml_validator\
 ├── rules.txt                  ← optional rule-ID filter (auto-generated if missing)
-├── settings.txt               ← optional library / language / MathML version filter (auto-generated if missing)
+├── groups.txt                 ← optional named groups of rule IDs (auto-generated example if missing)
+├── settings.txt               ← optional filter, group and overwrite_reports (auto-generated if missing)
 ├── book1.epub
 ├── book2.epub
 └── report\
@@ -561,11 +616,11 @@ mathml_version = MathML3</code></pre>
         └── book2_summary.html</code></pre>
 
   <div class="box warn">
-    <strong>⚠️ Re-run behaviour:</strong> If a <code>_summary.html</code> file already exists for an EPUB, that EPUB is <strong>skipped</strong> on the next run. Delete the HTML file to force re-validation.
+    <strong>⚠️ Re-run behaviour:</strong> If a <code>_summary.html</code> file already exists for an EPUB, that EPUB is <strong>skipped</strong> on the next run. Delete the HTML file, or set <code>overwrite_reports = yes</code> in <code>settings.txt</code>, to force re-validation.
   </div>
 
   <hr/>
-  <p style="color:#888; font-size:0.82rem; text-align:center;">MathML Validator — Technical Documentation · Generated March 2026 · Updated August 2026</p>
+  <p style="color:#888; font-size:0.82rem; text-align:center;">MathML Validator — Technical Documentation · Generated March 2026 · Updated November 2026</p>
 </div>
 </body>
 </html>
