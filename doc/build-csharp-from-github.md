@@ -79,3 +79,9 @@ dotnet run
 2. Make a folder named **input**: **C:/mathml_validator/input**. Place the epub you want to validate in this folder.
 3. Run the program **Math_ML_Validator.exe** in the folder **Math_ML_Validator/bin/Debug/net9.0/**.
 4. In the folder **C:/mathml_validator**, there should now be a folder named **report**. In this folder you find a report in both html and json.
+
+## Run the window (GUI)
+
+The build also makes a window for the validator. Run **MathML_Validator_GUI.exe** in the folder **Math_ML_Validator/gui/bin/Debug/net9.0-windows/**, or in Visual Studio right-click **MathML_Validator_GUI**, choose **Set as Startup Project** and press **F5**.
+
+The window uses **C:/mathml_validator**, like the program above. Choose the rules (rules.txt or one or more groups), the filters and the EPUB files, and press **Run**. Double-click a file to open its report.

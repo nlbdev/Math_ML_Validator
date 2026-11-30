@@ -91,6 +91,7 @@
     <li>If a summary HTML for an EPUB already exists, that file is <strong>skipped</strong> to avoid redundant processing, unless <code>overwrite_reports = yes</code> is set in <code>settings.txt</code>.</li>
     <li>Every report shows the <strong>run settings</strong> it was made with: group, filters, the rules that ran and the date.</li>
     <li>In the HTML summary, each <strong>line number links to a source page</strong> of the file, with that line highlighted. The source pages are separate files in one <code>src</code> folder next to the summaries, so the summary stays small.</li>
+    <li>The run loop is in <code>ValidatorRunner</code>, shared by the console program and the <strong>window</strong> in <code>gui\</code>, so both run the same rules and write the same reports.</li>
     <li>Errors at any level (ZIP open, entry parse, rule execution) are <strong>captured as issue entries</strong> rather than crashing the run.</li>
     <li>Rules return <code>XElement</code> objects, optionally wrapped in a <code>&lt;Context&gt;</code> element for richer snippet/line reporting.</li>
   </ul>
@@ -101,8 +102,13 @@
     <tr><th>File</th><th>Responsibility</th><th>Key Types / Methods</th></tr>
     <tr>
       <td><code>Program.cs</code></td>
-      <td>Entry point. Orchestrates discovery, validation loop, and report writing (JSON, HTML summary and source pages).</td>
+      <td>Entry point of the console program: reads <code>settings.txt</code> and calls <code>ValidatorRunner.Run()</code> for the fixed folder <code>C:\mathml_validator</code>.</td>
       <td><code>Program.Main()</code></td>
+    </tr>
+    <tr>
+      <td><code>ValidatorRunner.cs</code></td>
+      <td>The run loop, shared by the console program and the window: selects the rules, checks each EPUB (all of them, or the ones ticked in the window), writes the JSON report, HTML summary and source pages, and reports the progress of each book. A run can be cancelled between books.</td>
+      <td><code>ValidatorRunner.Run()</code>, <code>FindEpubs()</code>, <code>SummaryPath()</code>, <code>EpubResult</code>, <code>EpubStatus</code></td>
     </tr>
     <tr>
       <td><code>Models.cs</code></td>
@@ -112,7 +118,7 @@
     <tr>
       <td><code>RulesLoader.cs</code></td>
       <td>Reads <code>settings.txt</code>, <code>groups.txt</code> and <code>rules.txt</code>, selects the <code>TESTS</code> by group or rule ID, then filters them by library / language / MathML version, writes template files when none exist.</td>
-      <td><code>RulesLoader.Load()</code>, <code>LoadByGroups()</code>, <code>ReadGroups()</code>, <code>Filter()</code>, <code>LoadSettings()</code>, <code>WriteTestsList()</code></td>
+      <td><code>RulesLoader.Load()</code>, <code>LoadByGroups()</code>, <code>ReadGroups()</code> (also used by the window), <code>Filter()</code>, <code>LoadSettings()</code>, <code>WriteTestsList()</code></td>
     </tr>
     <tr>
       <td><code>Tests.cs</code></td>
@@ -133,6 +139,21 @@
       <td><code>HtmlReportWriter.cs</code></td>
       <td>Generates a self-contained HTML summary page from an <code>EpubReport</code>, and one source page per entry with issues.</td>
       <td><code>WriteHtmlSummary()</code>, <code>WriteSourcePage()</code>, <code>SourcePageName()</code>, <code>MakeSafeFileName()</code>, <code>HtmlEscape()</code></td>
+    </tr>
+    <tr>
+      <td><code>gui\GuiProgram.cs</code></td>
+      <td>Start-up of the window: reads <code>--folder</code>, turns on high-DPI support and shows unexpected errors in a message instead of closing the window.</td>
+      <td><code>GuiProgram.Main()</code></td>
+    </tr>
+    <tr>
+      <td><code>gui\MainForm.cs</code></td>
+      <td>The window: folder, rules (<code>rules.txt</code> or groups), filters, rewrite, EPUB list, Run/Cancel, progress and log. Runs <code>ValidatorRunner.Run()</code> in the background. The layout is built in code.</td>
+      <td><code>MainForm</code></td>
+    </tr>
+    <tr>
+      <td><code>gui\LogWriter.cs</code></td>
+      <td>Sends the console output to the log box of the window, in batches about ten times a second.</td>
+      <td><code>LogWriter</code></td>
     </tr>
   </table>
 
@@ -576,7 +597,7 @@ mathml_version = MathML3</code></pre>
     <li>All pages are in one <code>src</code> folder next to the summaries, with one folder per book, so <code>report/html</code> holds only the summaries and <code>src</code>.</li>
     <li>The page name is the path inside the EPUB with <code>/</code> and the other characters that are not allowed in file names replaced by <code>_</code>, plus <code>.html</code> (for example <code>OEBPS_chapter1.xhtml.html</code>). The name never contains a folder, so an entry name such as <code>../x</code> cannot write outside the folder. If two files would get the same name, the second gets <code>_2</code>, the third <code>_3</code>, and so on.</li>
     <li>A line number in the summary links to <code>&lt;page&gt;#L42</code>. The page opens in a second tab that is reused for every click, with line 42 highlighted and about ten lines above it in view. A "Back to the report" link is at the top.</li>
-    <li>All other lines with issues are marked in red; hovering over one shows its rule IDs. A parse error links to the line where the XML breaks.</li>
+    <li>All other lines with issues have a red line number; hovering over one shows its rule IDs. A parse error links to the line where the XML breaks.</li>
     <li>The page uses the same text and the same line counting (CRLF, LF or CR) as the parser, so line 42 in the summary is line 42 on the page.</li>
     <li>Plain HTML and CSS without JavaScript, so the pages work when opened from disk. A page is about twice the size of its XHTML file.</li>
     <li>With <code>overwrite_reports = yes</code> the pages are rewritten. Old pages are never deleted: a page for a file that no longer has issues stays, but nothing links to it.</li>
@@ -638,6 +659,18 @@ mathml_version = MathML3</code></pre>
   <div class="box warn">
     <strong>⚠️ Re-run behaviour:</strong> If a <code>_summary.html</code> file already exists for an EPUB, that EPUB is <strong>skipped</strong> on the next run. Delete the HTML file, or set <code>overwrite_reports = yes</code> in <code>settings.txt</code>, to force re-validation.
   </div>
+
+  <!-- ═══════════════════════════════════ WINDOW ═══════════════════════════════════ -->
+  <h2>11. The Window (GUI)</h2>
+  <p>The project <code>gui\MathML_Validator_GUI.csproj</code> (WinForms, <code>net9.0-windows</code>) is a window for the same check. Like the regression check, it compiles the files in <code>src\</code> except <code>Program.cs</code>, and it calls <code>ValidatorRunner.Run()</code>, so it runs the same rules and writes the same reports as the console program. It is part of <code>Math_ML_Validator.sln</code>, and the main project leaves <code>gui\**</code> out of its own build.</p>
+  <ul>
+    <li>Start: <code>gui\bin\Debug\net9.0-windows\MathML_Validator_GUI.exe</code>, or set the project as the startup project in Visual Studio. It opens <code>C:\mathml_validator</code>; <strong>Browse</strong> or <code>--folder &lt;path&gt;</code> chooses another folder.</li>
+    <li>The starting values come from <code>settings.txt</code>: the group, the library/language/MathML version filter and <code>overwrite_reports</code>. Changes in the window apply to that run only; the window never writes <code>settings.txt</code>.</li>
+    <li>Rules: <code>rules.txt</code>, or the ticked groups from <code>groups.txt</code> (like <code>group = a, b</code>). <strong>Edit groups.txt</strong> opens the file in Notepad; <strong>Reload</strong> reads the folder again.</li>
+    <li>The list shows every EPUB in the folder and whether it has a report. Only the ticked files are checked. Double-clicking a file opens its summary in the default browser.</li>
+    <li>The check runs in the background, so the window stays responsive, and the log shows the console messages. <strong>Cancel</strong> stops after the file being checked, so no report is left half-written. Closing the window during a check does the same and then closes it.</li>
+    <li>Unexpected errors are shown in a message instead of closing the window.</li>
+  </ul>
 
   <hr/>
   <p style="color:#888; font-size:0.82rem; text-align:center;">MathML Validator — Technical Documentation · Generated March 2026 · Updated November 2026</p>

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The window (WinForms) for the MathML validator.
+    Compiles the validator's own source files from ..\src (not copies), like tools\RegressionCheck,
+    so the window runs the same rules and writes the same reports as the console program.
+    Program.cs is left out because it has its own Main and the fixed C:\mathml_validator folder.
+    See README.md, section "The window".
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>MathML_Validator_GUI</AssemblyName>
+    <RootNamespace>MathML_Validator_GUI</RootNamespace>
+    <!-- Nullable warnings come from the shared src files; they are reported by the main project build. -->
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8625;CS0168;CS0219</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\src\**\*.cs" Exclude="..\src\Program.cs" Link="src\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

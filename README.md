@@ -12,6 +12,7 @@ This application scans EPUB files and validates MathML content based on customiz
 - Can rewrite existing reports on every run (`overwrite_reports = yes`)
 - Outputs JSON and HTML validation reports; each report shows the group, filters and rules it was made with
 - Line numbers in the HTML report link to a page with the whole file, with that line highlighted
+- A window (WinForms, in `gui/`) to choose the group, filters and files, and run the check
 
 ## Processing Flow
 1. Optionally load settings from `settings.txt`, then the rules of a group from `groups.txt` or the rule IDs from `rules.txt`.
@@ -111,7 +112,7 @@ information in its `Run` field.
 
 ### Line links and source pages
 In the HTML report, the line number of each issue is a link. It opens the whole XHTML file in a second tab, with
-that line highlighted and the other lines with issues marked in red (hover over one to see its rules).
+that line highlighted. The other lines with issues have a red line number (hover over one to see its rules).
 A parse error links to the line where the XML breaks.
 
 The file is not copied into the report. Each XHTML file with at least one issue gets its own page. All pages
@@ -130,6 +131,21 @@ Notes:
   still work; only the links do not.
 - With `overwrite_reports = yes` the pages are rewritten. Old pages are never deleted: a page for a file that
   no longer has issues stays, but nothing links to it.
+
+### The window
+`gui/` holds a window (WinForms) for the same check. It runs the same rules and writes the same reports as the
+console program. Start it from Visual Studio (set `MathML_Validator_GUI` as the startup project), or run
+`gui/bin/Debug/net9.0-windows/MathML_Validator_GUI.exe` after building. It opens `C:/mathml_validator`;
+Browse chooses another folder, and so does starting it with `--folder <path>`.
+
+Notes:
+- The starting values come from `settings.txt` (group, filters, `overwrite_reports`). Changes in the window apply
+  to that run only; the window never writes `settings.txt`.
+- The rules come from `rules.txt` or from the ticked groups in `groups.txt`. "Edit groups.txt" opens the file in
+  Notepad; press Reload after saving it.
+- Only the ticked EPUB files are checked. Double-click a file to open its report.
+- The log shows the same messages as the console program. Cancel stops after the file being checked, so no report
+  is left half-written; closing the window during a check does the same.
 
 ## Regression check
 `tools/RegressionCheck` is a small separate program for developers. It runs **every** rule in `Tests.cs` on the

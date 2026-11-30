@@ -142,10 +142,11 @@ static class RulesLoader
     /// Reads groups.txt. A "Group = name" line starts a group; each following line holds one rule ID
     /// of that group, until the next "Group =" line. '#' starts a comment and blank lines are ignored.
     /// Group names are case-insensitive. Problems in the file give a warning with the line number.
+    /// The window (gui\) also uses it to list the groups.
     /// </summary>
     /// <param name="groupsFile">Full path to the groups.txt file</param>
     /// <returns>Group name → list of (rule ID, line number in groups.txt)</returns>
-    static Dictionary<string, List<(string Id, int Line)>> ReadGroups(string groupsFile)
+    public static Dictionary<string, List<(string Id, int Line)>> ReadGroups(string groupsFile)
     {
         var groups = new Dictionary<string, List<(string Id, int Line)>>(StringComparer.OrdinalIgnoreCase);
         List<(string Id, int Line)>? current = null;

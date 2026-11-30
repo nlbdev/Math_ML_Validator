@@ -255,7 +255,6 @@ static class HtmlReportWriter
         tw.WriteLine("    .src { font-family: Consolas, 'Courier New', monospace; font-size: 0.9rem; line-height: 1.4; border: 1px solid #ddd; counter-reset: ln; }");
         tw.WriteLine("    .src div { display: flex; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; scroll-margin-top: 30vh; counter-increment: ln; }");
         tw.WriteLine("    .src div::before { content: counter(ln); flex: none; width: 4.5em; margin-right: 8px; padding-right: 8px; text-align: right; color: #777; background: #f4f4f4; }");
-        tw.WriteLine("    .src .hit { background: #fff0f0; }");
         tw.WriteLine("    .src .hit::before { color: #c33; font-weight: bold; }");
         tw.WriteLine("    .src div:target { background: #ffe08a; outline: 2px solid #c33; }");
         tw.WriteLine("  </style>");
@@ -264,7 +263,7 @@ static class HtmlReportWriter
         var back = string.Join("/", summaryLink.Split('/').Select(Uri.EscapeDataString));
         tw.WriteLine($"  <p><a href=\"{HtmlEscape(back)}\">Back to the report</a></p>");
         tw.WriteLine($"  <h1>{HtmlEscape(entryPath)}</h1>");
-        tw.WriteLine($"  <p><strong>Book:</strong> {HtmlEscape(bookFileName)}<br/><strong>Lines with issues:</strong> {rulesByLine.Count} (marked in red; hover over a line to see its rules)</p>");
+        tw.WriteLine($"  <p><strong>Book:</strong> {HtmlEscape(bookFileName)}<br/><strong>Lines with issues:</strong> {rulesByLine.Count} (their line numbers are red; hover over a line to see its rules)</p>");
         tw.WriteLine("  <div class=\"src\">");
         for (int i = 0; i < lines.Length; i++)
         {
