@@ -84,6 +84,7 @@ sealed class MainForm : Form
 
         // Rules: rules.txt or groups from groups.txt
         var rulesPanel = new TableLayoutPanel { ColumnCount = 1, RowCount = 4, Dock = DockStyle.Fill };
+        rulesPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));   // keeps the group list and its scroll bar inside the box
         rulesPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rulesPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rulesPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -138,6 +139,7 @@ sealed class MainForm : Form
         runRow.Controls.Add(statusLabel, 3, 0);
 
         var root = new TableLayoutPanel { ColumnCount = 1, RowCount = 7, Dock = DockStyle.Fill, Padding = new Padding(8) };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));   // keeps everything inside the window, also on a screen with another scaling
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // folder
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));     // rules and filters
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // EPUB header
