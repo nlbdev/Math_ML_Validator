@@ -134,16 +134,34 @@ Notes:
 
 ### The window
 `gui/` holds a window (WinForms) for the same check. It runs the same rules and writes the same reports as the
-console program. Start it from Visual Studio (set `MathML_Validator_GUI` as the startup project), or run
-`gui/bin/Debug/net9.0-windows/MathML_Validator_GUI.exe` after building. It opens `C:/mathml_validator`;
-Browse chooses another folder, and so does starting it with `--folder <path>`.
+console program. It opens `C:/mathml_validator`; Browse chooses another folder, and so does starting it with
+`--folder <path>`.
+
+`MathML_Validator_GUI.exe` is not in the repository. You have to build it yourself: once after downloading the
+code, and again each time you pull changes. Run one of these in the project folder:
+```
+dotnet build                 # builds the console program and the window
+dotnet run --project gui     # builds the window if needed, and opens it
+```
+- After `dotnet build`, or **Build Solution** in Visual Studio, the window is
+  `gui/bin/Debug/net9.0-windows/MathML_Validator_GUI.exe`. Opening that file does not build anything, so after a
+  pull it is still the old version until you build again.
+- In Visual Studio, F5 builds and opens the startup project. Right-click `MathML_Validator_GUI` and choose
+  **Set as Startup Project** first; otherwise F5 may start the console program.
+- Close the window before you build, because a running exe can't be replaced.
 
 Notes:
 - The starting values come from `settings.txt` (group, filters, `overwrite_reports`). Changes in the window apply
   to that run only; the window never writes `settings.txt`.
-- The rules come from `rules.txt` or from the ticked groups in `groups.txt`. "Edit groups.txt" opens the file in
-  Notepad; press Reload after saving it.
+- The rules come from `rules.txt` or from the ticked groups in `groups.txt`. "Edit rules.txt" and "Edit groups.txt"
+  open the file in Notepad. Press Reload after saving `groups.txt`; `rules.txt` is read again at every run.
+- The filter boxes list the tags that the rules in `Tests.cs` have. As long as no rule has a tag, they only offer
+  "any", and the window says so.
 - Only the ticked EPUB files are checked. Double-click a file to open its report.
+- EPUB files can be dropped on the list. They are copied to the `input` folder inside the chosen folder, and only
+  the dropped files are ticked. If a file with the same name is already in the chosen folder, the window asks
+  before replacing it. If a dropped file already has a report, it offers to turn on "Rewrite existing reports".
+  Windows blocks dropping when the window runs as administrator (for example, started from a Visual Studio that does).
 - The log shows the same messages as the console program. Cancel stops after the file being checked, so no report
   is left half-written; closing the window during a check does the same.
 

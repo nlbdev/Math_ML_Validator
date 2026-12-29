@@ -7,7 +7,8 @@
 // "Rewrite existing reports" and the EPUB files, and runs the
 // same check as the console program (ValidatorRunner) in the
 // background. The starting values come from settings.txt; the
-// window never writes settings.txt.
+// window never writes settings.txt. EPUB files dropped on the
+// list are copied to the "input" folder and ticked.
 //
 // The layout is built in code (no designer file).
 // ============================================================
@@ -37,12 +38,13 @@ sealed class MainForm : Form
     readonly RadioButton rulesTxtRadio = new() { Text = "Rules from rules.txt", AutoSize = true };
     readonly RadioButton groupsRadio = new() { Text = "Groups from groups.txt (tick one or more)", AutoSize = true };
     readonly CheckedListBox groupsList = new() { CheckOnClick = true, IntegralHeight = false, Dock = DockStyle.Fill };
+    readonly Button editRulesButton = new() { Text = "Edit rules.txt", AutoSize = true };
     readonly Button editGroupsButton = new() { Text = "Edit groups.txt", AutoSize = true };
     readonly ComboBox libraryBox = new() { Dock = DockStyle.Fill };
     readonly ComboBox languageBox = new() { Dock = DockStyle.Fill };
     readonly ComboBox versionBox = new() { Dock = DockStyle.Fill };
     readonly CheckBox overwriteBox = new() { Text = "Rewrite existing reports", AutoSize = true };
-    readonly ListView epubList = new() { View = View.Details, CheckBoxes = true, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill };
+    readonly ListView epubList = new() { View = View.Details, CheckBoxes = true, FullRowSelect = true, HideSelection = false, AllowDrop = true, Dock = DockStyle.Fill };
     readonly LinkLabel tickAllLink = new() { Text = "Tick all", AutoSize = true };
     readonly LinkLabel tickNoneLink = new() { Text = "Tick none", AutoSize = true };
     readonly Button runButton = new() { Text = "Run", AutoSize = true };
@@ -92,7 +94,10 @@ sealed class MainForm : Form
         rulesPanel.Controls.Add(rulesTxtRadio, 0, 0);
         rulesPanel.Controls.Add(groupsRadio, 0, 1);
         rulesPanel.Controls.Add(groupsList, 0, 2);
-        rulesPanel.Controls.Add(editGroupsButton, 0, 3);
+        var editRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
+        editRow.Controls.Add(editRulesButton);
+        editRow.Controls.Add(editGroupsButton);
+        rulesPanel.Controls.Add(editRow, 0, 3);
         var rulesBox = new GroupBox { Text = "Rules", Dock = DockStyle.Fill };
         rulesBox.Controls.Add(rulesPanel);
 
@@ -107,6 +112,13 @@ sealed class MainForm : Form
         AddFilterRow(filtersPanel, 2, "MathML version", versionBox);
         filtersPanel.Controls.Add(overwriteBox, 0, 3);
         filtersPanel.SetColumnSpan(overwriteBox, 2);
+        if (!Tests.TESTS.Any(t => HasTag(t.Library) || HasTag(t.Language) || HasTag(t.MathML_version)))
+        {
+            // Explains why the filter boxes only offer "any"
+            var noTagsLabel = new Label { Text = "No rules have tags for library, language or MathML version yet, so these filters change nothing.", Dock = DockStyle.Fill };
+            filtersPanel.Controls.Add(noTagsLabel, 0, 4);
+            filtersPanel.SetColumnSpan(noTagsLabel, 2);
+        }
         var filtersBox = new GroupBox { Text = "Filters", Dock = DockStyle.Fill };
         filtersBox.Controls.Add(filtersPanel);
 
@@ -118,7 +130,7 @@ sealed class MainForm : Form
 
         // The EPUB files
         var epubHeader = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
-        epubHeader.Controls.Add(new Label { Text = "EPUB files (double-click a file to open its report):", AutoSize = true, Margin = new Padding(3, 6, 12, 3) });
+        epubHeader.Controls.Add(new Label { Text = "EPUB files (drop files here to add them, double-click a file to open its report):", AutoSize = true, Margin = new Padding(3, 6, 12, 3) });
         tickAllLink.Margin = new Padding(3, 6, 6, 3);
         tickNoneLink.Margin = new Padding(3, 6, 3, 3);
         epubHeader.Controls.Add(tickAllLink);
@@ -162,7 +174,8 @@ sealed class MainForm : Form
 
         browseButton.Click += (s, e) => BrowseFolder();
         reloadButton.Click += (s, e) => LoadFolder();
-        editGroupsButton.Click += (s, e) => EditGroups();
+        editRulesButton.Click += (s, e) => EditFile("rules.txt", "The first check with rules.txt writes one with all rules.", "Save it, then press Run.");
+        editGroupsButton.Click += (s, e) => EditFile("groups.txt", "The first check writes an example.", "Save it, then press Reload to see the changes.");
         groupsList.ItemCheck += (s, e) => { if (e.NewValue == CheckState.Checked) groupsRadio.Checked = true; };
         tickAllLink.LinkClicked += (s, e) => TickAll(true);
         tickNoneLink.LinkClicked += (s, e) => TickAll(false);
@@ -175,6 +188,15 @@ sealed class MainForm : Form
         };
         epubList.ItemActivate += (s, e) => OpenSelectedReport();
         epubList.Resize += (s, e) => SizeColumns();
+        epubList.DragEnter += (s, e) =>
+        {
+            if (cancelSource == null && e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy;
+        };
+        epubList.DragDrop += (s, e) =>
+        {
+            // Not inside the event: Explorer waits until it ends, and AddDroppedFiles may ask questions
+            if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths) BeginInvoke(() => AddDroppedFiles(paths));
+        };
         runButton.Click += async (s, e) => await RunCheckAsync();
         cancelButton.Click += (s, e) => CancelCheck();
         Load += (s, e) => { SizeColumns(); LoadFolder(); ActiveControl = runButton; };
@@ -260,11 +282,7 @@ sealed class MainForm : Form
         {
             foreach (var epub in ValidatorRunner.FindEpubs(folder))
             {
-                var item = new ListViewItem(Path.GetRelativePath(folder, epub)) { Tag = epub, Checked = true };
-                item.SubItems.Add(File.Exists(ValidatorRunner.SummaryPath(folder, epub)) ? "From an earlier run" : "None yet");
-                item.SubItems.Add("");
-                epubList.Items.Add(item);
-                rowsByPath[epub] = item;
+                AddRow(folder, epub).Checked = true;
             }
         }
         catch (Exception ex)
@@ -274,9 +292,107 @@ sealed class MainForm : Form
         statusLabel.Text = $"{epubList.Items.Count} EPUB file(s)";
     }
 
+    /// <summary>Adds an EPUB file to the list, not ticked</summary>
+    ListViewItem AddRow(string folder, string epub)
+    {
+        var item = new ListViewItem(Path.GetRelativePath(folder, epub)) { Tag = epub };
+        item.SubItems.Add(File.Exists(ValidatorRunner.SummaryPath(folder, epub)) ? "From an earlier run" : "None yet");
+        item.SubItems.Add("");
+        epubList.Items.Add(item);
+        rowsByPath[epub] = item;
+        return item;
+    }
+
+    /// <summary>
+    /// Copies the EPUB files dropped on the list to the "input" folder, and ticks only them.
+    /// A file that is already in the folder is not copied. The rest of the window stays as it is.
+    /// </summary>
+    void AddDroppedFiles(string[] paths)
+    {
+        var folder = Folder;
+        if (cancelSource != null) return;   // a check started in the meantime
+        if (!Directory.Exists(folder))
+        {
+            MessageBox.Show(this, "The folder does not exist. Choose another folder with Browse.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var dropped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var problems = new List<string>();
+        foreach (var path in paths)
+        {
+            var name = Path.GetFileName(path);
+            if (!File.Exists(path) || !name.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add($"{name}: not an EPUB file");
+                continue;
+            }
+
+            var relative = Path.GetRelativePath(folder, path);
+            bool inFolder = !Path.IsPathRooted(relative) && relative.Split('\\')[0] != "..";
+            string epub;
+            if (inFolder)
+            {
+                epub = Path.Combine(folder, relative);   // written the same way as in FindEpubs
+            }
+            else
+            {
+                // Two books with the same file name would share one report, so replace the one that is there, also in another subfolder
+                epub = rowsByPath.Keys.FirstOrDefault(p => string.Equals(Path.GetFileName(p), name, StringComparison.OrdinalIgnoreCase))
+                       ?? Path.Combine(folder, "input", name);
+                if (File.Exists(epub) &&
+                    MessageBox.Show(this, $"{Path.GetRelativePath(folder, epub)} already exists. Replace it with the dropped file?", Text,
+                                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                {
+                    Log($"Not added, the file in the folder was kept: {name}");
+                    continue;
+                }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(epub)!);
+                    File.Copy(path, epub, overwrite: true);
+                    Log($"Copied {name} to {epub}");
+                }
+                catch (Exception ex)
+                {
+                    problems.Add($"{name}: {ex.Message}");
+                    continue;
+                }
+            }
+
+            if (!rowsByPath.TryGetValue(epub, out var item)) item = AddRow(folder, epub);
+            else if (!inFolder)
+            {
+                // The file was replaced, so its report and issue count are about the old one
+                item.SubItems[1].Text = File.Exists(ValidatorRunner.SummaryPath(folder, epub)) ? "Of the replaced file" : "None yet";
+                item.SubItems[2].Text = "";
+            }
+            dropped.Add(epub);
+        }
+
+        if (dropped.Count > 0)
+        {
+            foreach (ListViewItem item in epubList.Items) item.Checked = dropped.Contains((string)item.Tag!);
+            rowsByPath[dropped.First()].EnsureVisible();
+            statusLabel.Text = $"{epubList.Items.Count} EPUB file(s), {dropped.Count} ticked";
+        }
+        if (problems.Count > 0)
+            MessageBox.Show(this, "Not added:\n\n" + string.Join("\n", problems), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+        // Without "Rewrite existing reports" the check would skip these files, and the old report would look like the new one
+        int withReport = dropped.Count(epub => File.Exists(ValidatorRunner.SummaryPath(folder, epub)));
+        if (withReport > 0 && !overwriteBox.Checked &&
+            MessageBox.Show(this, $"{withReport} of the dropped file(s) already have a report, so Run would skip them.\n\nTurn on \"{overwriteBox.Text}\"?", Text,
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            overwriteBox.Checked = true;
+    }
+
     /// <summary>The group names in a "group = a, b" value</summary>
     static HashSet<string> SplitNames(string? value) =>
         (value ?? "").Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True when a rule has a value for a tag</summary>
+    static bool HasTag(string? value) => !string.IsNullOrWhiteSpace(value);
 
     /// <summary>Fills a filter box with "any" and the tags the rules in Tests.cs have, and selects the value from settings.txt</summary>
     static void FillTags(ComboBox box, Func<TestRule, string?> tag, string? value)
@@ -404,7 +520,7 @@ sealed class MainForm : Form
     {
         runButton.Enabled = !running;
         cancelButton.Enabled = running;
-        foreach (var control in new Control[] { browseButton, reloadButton, rulesTxtRadio, groupsRadio, groupsList, editGroupsButton,
+        foreach (var control in new Control[] { browseButton, reloadButton, rulesTxtRadio, groupsRadio, groupsList, editRulesButton, editGroupsButton,
                                                 libraryBox, languageBox, versionBox, overwriteBox, tickAllLink, tickNoneLink })
             control.Enabled = !running;
     }
@@ -440,23 +556,26 @@ sealed class MainForm : Form
         LoadFolder();
     }
 
-    /// <summary>Opens groups.txt in Notepad</summary>
-    void EditGroups()
+    /// <summary>Opens rules.txt or groups.txt in Notepad</summary>
+    /// <param name="name">The file name</param>
+    /// <param name="whenMissing">Shown when the file does not exist: how it gets there</param>
+    /// <param name="afterEdit">Written to the log: what to do after editing</param>
+    void EditFile(string name, string whenMissing, string afterEdit)
     {
-        var groupsFile = Path.Combine(Folder, "groups.txt");
-        if (!File.Exists(groupsFile))
+        var file = Path.Combine(Folder, name);
+        if (!File.Exists(file))
         {
-            MessageBox.Show(this, "There is no groups.txt in this folder yet. The first check writes an example.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, $"There is no {name} in this folder yet. {whenMissing}", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         try
         {
-            Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { groupsFile }, UseShellExecute = false });
-            Log("groups.txt is open in Notepad. Save it, then press Reload to see the changes.");
+            Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { file }, UseShellExecute = false });
+            Log($"{name} is open in Notepad. {afterEdit}");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Could not open groups.txt:\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, $"Could not open {name}:\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
