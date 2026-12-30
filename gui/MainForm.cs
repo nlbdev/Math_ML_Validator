@@ -33,13 +33,13 @@ sealed class MainForm : Form
     const string Any = "any";
 
     readonly TextBox folderBox = new() { ReadOnly = true, Dock = DockStyle.Fill };
-    readonly Button browseButton = new() { Text = "Browse…", AutoSize = true };
-    readonly Button reloadButton = new() { Text = "Reload", AutoSize = true };
+    readonly Button browseButton = new() { Text = "Browse…", Size = new Size(118, 42) };
+    readonly Button reloadButton = new() { Text = "Reload", Size = new Size(96, 42) };
     readonly RadioButton rulesTxtRadio = new() { Text = "Rules from rules.txt", AutoSize = true };
     readonly RadioButton groupsRadio = new() { Text = "Groups from groups.txt (tick one or more)", AutoSize = true };
     readonly CheckedListBox groupsList = new() { CheckOnClick = true, IntegralHeight = false, Dock = DockStyle.Fill };
-    readonly Button editRulesButton = new() { Text = "Edit rules.txt", AutoSize = true };
-    readonly Button editGroupsButton = new() { Text = "Edit groups.txt", AutoSize = true };
+    readonly Button editRulesButton = new() { Text = "Edit rules.txt", Width = 100 };
+    readonly Button editGroupsButton = new() { Text = "Edit groups.txt", Width = 100 };
     readonly ComboBox libraryBox = new() { Dock = DockStyle.Fill };
     readonly ComboBox languageBox = new() { Dock = DockStyle.Fill };
     readonly ComboBox versionBox = new() { Dock = DockStyle.Fill };
@@ -47,8 +47,8 @@ sealed class MainForm : Form
     readonly ListView epubList = new() { View = View.Details, CheckBoxes = true, FullRowSelect = true, HideSelection = false, AllowDrop = true, Dock = DockStyle.Fill };
     readonly LinkLabel tickAllLink = new() { Text = "Tick all", AutoSize = true };
     readonly LinkLabel tickNoneLink = new() { Text = "Tick none", AutoSize = true };
-    readonly Button runButton = new() { Text = "Run", AutoSize = true };
-    readonly Button cancelButton = new() { Text = "Cancel", AutoSize = true, Enabled = false };
+    readonly Button runButton = new() { Text = "Run", Width = 80 };
+    readonly Button cancelButton = new() { Text = "Cancel", Width = 80, Enabled = false };
     readonly ProgressBar progressBar = new() { Anchor = AnchorStyles.Left | AnchorStyles.Right };
     readonly Label statusLabel = new() { AutoSize = true, Anchor = AnchorStyles.Left };
     readonly TextBox logBox = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = SystemColors.Window, Font = new Font("Consolas", 9F), Dock = DockStyle.Fill };
@@ -73,16 +73,20 @@ sealed class MainForm : Form
         MinimumSize = new Size(700, 560);
         StartPosition = FormStartPosition.CenterScreen;
 
-        // Folder row
-        var folderRow = Row(4);
-        folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        // Folder row: "Folder" and the path are lower than the buttons, so they have a row of their own at the top
+        var pathRow = Row(2);
+        pathRow.Dock = DockStyle.Top;
+        pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        pathRow.Controls.Add(new Label { Text = "Folder", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+        pathRow.Controls.Add(folderBox, 1, 0);
+        var folderRow = Row(3);
         folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        folderRow.Controls.Add(new Label { Text = "Folder", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-        folderRow.Controls.Add(folderBox, 1, 0);
-        folderRow.Controls.Add(browseButton, 2, 0);
-        folderRow.Controls.Add(reloadButton, 3, 0);
+        folderRow.Controls.Add(pathRow, 0, 0);
+        folderRow.Controls.Add(browseButton, 1, 0);
+        folderRow.Controls.Add(reloadButton, 2, 0);
 
         // Rules: rules.txt or groups from groups.txt
         var rulesPanel = new TableLayoutPanel { ColumnCount = 1, RowCount = 4, Dock = DockStyle.Fill };
@@ -138,6 +142,7 @@ sealed class MainForm : Form
         epubList.Columns.Add("File");
         epubList.Columns.Add("Report");
         epubList.Columns.Add("Issues", 60, HorizontalAlignment.Right);
+        epubList.Columns.Add("Last modified");
 
         // Run, Cancel and progress
         var runRow = Row(4);
@@ -298,10 +303,14 @@ sealed class MainForm : Form
         var item = new ListViewItem(Path.GetRelativePath(folder, epub)) { Tag = epub };
         item.SubItems.Add(File.Exists(ValidatorRunner.SummaryPath(folder, epub)) ? "From an earlier run" : "None yet");
         item.SubItems.Add("");
+        item.SubItems.Add(ModifiedText(epub));
         epubList.Items.Add(item);
         rowsByPath[epub] = item;
         return item;
     }
+
+    /// <summary>When an EPUB file was last modified, as Explorer shows it</summary>
+    static string ModifiedText(string epub) => File.GetLastWriteTime(epub).ToString("yyyy-MM-dd HH:mm");
 
     /// <summary>
     /// Copies the EPUB files dropped on the list to the "input" folder, and ticks only them.
@@ -366,6 +375,7 @@ sealed class MainForm : Form
                 // The file was replaced, so its report and issue count are about the old one
                 item.SubItems[1].Text = File.Exists(ValidatorRunner.SummaryPath(folder, epub)) ? "Of the replaced file" : "None yet";
                 item.SubItems[2].Text = "";
+                item.SubItems[3].Text = ModifiedText(epub);
             }
             dropped.Add(epub);
         }
@@ -496,7 +506,7 @@ sealed class MainForm : Form
         switch (r.Status)
         {
             case EpubStatus.Checking:
-                if (item != null) { item.SubItems[1].Text = "Checking…"; item.SubItems[2].Text = ""; item.EnsureVisible(); }
+                if (item != null) { item.SubItems[1].Text = "Checking…"; item.SubItems[2].Text = ""; item.SubItems[3].Text = ModifiedText(r.EpubPath); item.EnsureVisible(); }
                 return;
             case EpubStatus.Skipped:
                 skippedCount++;
@@ -609,13 +619,14 @@ sealed class MainForm : Form
         }
     }
 
-    /// <summary>Shares the list width between the columns: file 60 %, report 28 %, issues 12 %</summary>
+    /// <summary>Shares the list width between the columns: file 44 %, report 24 %, issues 10 %, last modified 22 %</summary>
     void SizeColumns()
     {
         int width = epubList.ClientSize.Width;
         if (width <= 0) return;
-        epubList.Columns[1].Width = width * 28 / 100;
-        epubList.Columns[2].Width = width * 12 / 100;
-        epubList.Columns[0].Width = width - epubList.Columns[1].Width - epubList.Columns[2].Width - 1;
+        epubList.Columns[1].Width = width * 24 / 100;
+        epubList.Columns[2].Width = width * 10 / 100;
+        epubList.Columns[3].Width = width * 22 / 100;
+        epubList.Columns[0].Width = width - epubList.Columns[1].Width - epubList.Columns[2].Width - epubList.Columns[3].Width - 1;
     }
 }

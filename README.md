@@ -158,6 +158,7 @@ Notes:
 - The filter boxes list the tags that the rules in `Tests.cs` have. As long as no rule has a tag, they only offer
   "any", and the window says so.
 - Only the ticked EPUB files are checked. Double-click a file to open its report.
+- "Last modified" is the date of the EPUB file, as in Explorer. Reload updates it, and so does checking the file.
 - EPUB files can be dropped on the list. They are copied to the `input` folder inside the chosen folder, and only
   the dropped files are ticked. If a file with the same name is already in the chosen folder, the window asks
   before replacing it. If a dropped file already has a report, it offers to turn on "Rewrite existing reports".
