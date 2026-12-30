@@ -212,6 +212,8 @@ sealed class MainForm : Form
         };
         epubList.ItemActivate += (s, e) => OpenSelectedReport();
         epubList.Resize += (s, e) => SizeColumns();
+        // Scroll to the top before the window changes its scaling, because a list that is scrolled down can look empty afterwards
+        epubList.DpiChangedBeforeParent += (s, e) => { if (epubList.Items.Count > 0) epubList.EnsureVisible(0); };
         epubList.DragEnter += (s, e) =>
         {
             if (cancelSource == null && e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy;
