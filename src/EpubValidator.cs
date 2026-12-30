@@ -36,9 +36,7 @@ static class EpubValidator
         var issues = new List<IssueEntry>();
 
         // Read the full text content of the entry
-        using var s = entry.Open();
-        using var sr = new StreamReader(s);
-        var content = sr.ReadToEnd();
+        var content = ReadText(entry);
 
         // Quick pre-check: skip entries that contain no MathML at all
         if (!content.Contains("<math", StringComparison.OrdinalIgnoreCase)
@@ -55,7 +53,9 @@ static class EpubValidator
         }
         catch (Exception ex)
         {
-            // If parsing fails entirely, record the parse error and return early
+            // If parsing fails entirely, record the parse error and return early.
+            // An XmlException says where the XML breaks, so the report can link to that line.
+            var xmlEx = ex as XmlException;
             issues.Add(new IssueEntry
             {
                 EntryPath = entry.FullName,
@@ -63,8 +63,8 @@ static class EpubValidator
                 TestDesc = ex.Message,
                 Snippet = "",
                 ExactNode = "",
-                Line = 0,
-                Column = 0
+                Line = xmlEx?.LineNumber ?? 0,
+                Column = xmlEx?.LinePosition ?? 0
             });
             return issues;
         }
@@ -194,5 +194,18 @@ static class EpubValidator
         }
 
         return issues;
+    }
+
+    /// <summary>
+    /// Reads the full text of a ZIP entry. ValidateEntry and the source pages both use it,
+    /// so the line numbers on a source page match the parser's line numbers.
+    /// </summary>
+    /// <param name="entry">The ZIP archive entry to read</param>
+    /// <returns>The text of the entry</returns>
+    public static string ReadText(ZipArchiveEntry entry)
+    {
+        using var s = entry.Open();
+        using var sr = new StreamReader(s);
+        return sr.ReadToEnd();
     }
 }
