@@ -147,13 +147,13 @@
     </tr>
     <tr>
       <td><code>gui\MainForm.cs</code></td>
-      <td>The window: folder, rules (<code>rules.txt</code> or groups), filters, rewrite, EPUB list, Run/Cancel, progress and log. Runs <code>ValidatorRunner.Run()</code> in the background. The layout is built in code.</td>
+      <td>The window: folder, rules (<code>rules.txt</code> or groups), filters, rewrite, rule list, Edit buttons and example, EPUB list, Run/Cancel, progress and log. Runs <code>ValidatorRunner.Run()</code> in the background. The layout is built in code.</td>
       <td><code>MainForm</code></td>
     </tr>
     <tr>
       <td><code>gui\LogWriter.cs</code></td>
-      <td>Sends the console output to the log box of the window, in batches about ten times a second.</td>
-      <td><code>LogWriter</code></td>
+      <td>Sends the console output to the log box of the window, in batches about ten times a second, and writes the bold line at the start of each run. <code>BoldTextBox</code> is the text box that can show bold lines.</td>
+      <td><code>LogWriter</code>, <code>BoldTextBox</code></td>
     </tr>
   </table>
 
@@ -666,11 +666,13 @@ mathml_version = MathML3</code></pre>
   <ul>
     <li>Start: <code>gui\bin\Debug\net9.0-windows\MathML_Validator_GUI.exe</code>, or set the project as the startup project in Visual Studio. It opens <code>C:\mathml_validator</code>; <strong>Browse</strong> or <code>--folder &lt;path&gt;</code> chooses another folder.</li>
     <li>The starting values come from <code>settings.txt</code>: the group, the library/language/MathML version filter and <code>overwrite_reports</code>. Changes in the window apply to that run only; the window never writes <code>settings.txt</code>.</li>
-    <li>Rules: <code>rules.txt</code>, or the ticked groups from <code>groups.txt</code> (like <code>group = a, b</code>). <strong>Edit rules.txt</strong> and <strong>Edit groups.txt</strong> open the file in Notepad; <strong>Reload</strong> reads the folder again.</li>
+    <li>Rules: <code>rules.txt</code>, or the ticked groups from <code>groups.txt</code> (like <code>group = a, b</code>).</li>
+    <li><strong>Edit rules</strong>, <strong>Edit groups</strong> and <strong>Edit settings</strong> open <code>rules.txt</code>, <code>groups.txt</code> and <code>settings.txt</code> in Notepad; <strong>Reload</strong> reads the folder again.</li>
+    <li><strong>List all rules</strong> shows the ID and description of every rule in <code>Tests.cs</code>, and <strong>Example</strong> shows what the three files can look like. Both open in a small window (<code>ShowText()</code>) that can stay open next to Notepad.</li>
     <li>The filter boxes list the tags of the rules in <code>Tests.cs</code>. When no rule has a tag, a note in the window says that the filters change nothing.</li>
     <li>The list shows every EPUB in the folder, whether it has a report, and when the EPUB file was last modified. Only the ticked files are checked. Double-clicking a file opens its summary in the default browser.</li>
     <li>EPUB files dropped on the list are copied to the <code>input</code> folder, and only they are ticked (<code>AddDroppedFiles()</code>). The window asks before it replaces a file with the same name, and offers to turn on "Rewrite existing reports" when a dropped file already has a report.</li>
-    <li>The check runs in the background, so the window stays responsive, and the log shows the console messages. <strong>Cancel</strong> stops after the file being checked, so no report is left half-written. Closing the window during a check does the same and then closes it.</li>
+    <li>The check runs in the background, so the window stays responsive, and the log shows the console messages. Every run starts with a bold line, for example "* New run 2026-12-30 13:16", and <strong>Clear Log</strong> empties the log. <strong>Cancel</strong> stops after the file being checked, so no report is left half-written. Closing the window during a check does the same and then closes it.</li>
     <li>Unexpected errors are shown in a message instead of closing the window.</li>
   </ul>
 

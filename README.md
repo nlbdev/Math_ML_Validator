@@ -64,6 +64,24 @@ Notes:
   To make untagged rules be skipped when a filter is given, set `IncludeUntaggedRules = false` in `RulesLoader.cs`.
 - The library/language/MathML version filter is applied *after* the `rules.txt` ID filter (or the group), so they can be combined.
 
+### Adding a rule to rules.txt
+`C:/mathml_validator/rules.txt` lists the rules to run, one rule ID per line. For example, this file runs two rules:
+```
+math-hyphen-minus-used
+math-missing-invisible-times
+```
+To run `math-mfenced` as well, add its ID on a new line:
+```
+math-hyphen-minus-used
+math-missing-invisible-times
+math-mfenced
+```
+Notes:
+- "List all rules" in the window shows every rule ID. `#` starts a comment.
+- An ID with a typo is ignored without a warning. The line "Loaded rules.txt — running 3 rule(s)" shows how many
+  rules were found.
+- If `rules.txt` does not exist, all rules run and a `rules.txt` with every rule ID and description is written.
+
 ### Groups of rules
 Named groups of rule IDs are kept in one file, `C:/mathml_validator/groups.txt`. The team can change it before
 any run without changing the code. A `Group = name` line starts a group; the rule IDs below it, one per line,
@@ -153,8 +171,11 @@ dotnet run --project gui     # builds the window if needed, and opens it
 Notes:
 - The starting values come from `settings.txt` (group, filters, `overwrite_reports`). Changes in the window apply
   to that run only; the window never writes `settings.txt`.
-- The rules come from `rules.txt` or from the ticked groups in `groups.txt`. "Edit rules.txt" and "Edit groups.txt"
-  open the file in Notepad. Press Reload after saving `groups.txt`; `rules.txt` is read again at every run.
+- The rules come from `rules.txt` or from the ticked groups in `groups.txt`.
+- "Edit rules", "Edit groups" and "Edit settings" open `rules.txt`, `groups.txt` and `settings.txt` in Notepad.
+  Press Reload after saving `groups.txt` or `settings.txt`; `rules.txt` is read again at every run.
+- "List all rules" shows the ID and description of every rule. "Example" shows what the three files can look like.
+  Both open in a small window that can stay open next to Notepad, so that you can copy text from it.
 - The filter boxes list the tags that the rules in `Tests.cs` have. As long as no rule has a tag, they only offer
   "any", and the window says so.
 - Only the ticked EPUB files are checked. Double-click a file to open its report.
@@ -163,8 +184,10 @@ Notes:
   the dropped files are ticked. If a file with the same name is already in the chosen folder, the window asks
   before replacing it. If a dropped file already has a report, it offers to turn on "Rewrite existing reports".
   Windows blocks dropping when the window runs as administrator (for example, started from a Visual Studio that does).
-- The log shows the same messages as the console program. Cancel stops after the file being checked, so no report
-  is left half-written; closing the window during a check does the same.
+- The log shows the same messages as the console program. Every run starts with a bold line, for example
+  "* New run 2026-12-30 13:16". "Clear Log" empties the log.
+- Cancel stops after the file being checked, so no report is left half-written; closing the window during a check
+  does the same.
 
 ## Regression check
 `tools/RegressionCheck` is a small separate program for developers. It runs **every** rule in `Tests.cs` on the

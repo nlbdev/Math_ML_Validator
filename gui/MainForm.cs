@@ -10,6 +10,9 @@
 // window never writes settings.txt. EPUB files dropped on the
 // list are copied to the "input" folder and ticked.
 //
+// The Edit buttons open the text files in Notepad. "List all
+// rules" and "Example" show their text in a small window.
+//
 // The layout is built in code (no designer file).
 // ============================================================
 
@@ -38,8 +41,11 @@ sealed class MainForm : Form
     readonly RadioButton rulesTxtRadio = new() { Text = "Rules from rules.txt", AutoSize = true };
     readonly RadioButton groupsRadio = new() { Text = "Groups from groups.txt (tick one or more)", AutoSize = true };
     readonly CheckedListBox groupsList = new() { CheckOnClick = true, IntegralHeight = false, Dock = DockStyle.Fill };
-    readonly Button editRulesButton = new() { Text = "Edit rules.txt", Width = 100 };
-    readonly Button editGroupsButton = new() { Text = "Edit groups.txt", Width = 100 };
+    readonly Button listRulesButton = new() { Text = "List all rules", Width = 100 };
+    readonly Button editRulesButton = new() { Text = "Edit rules", Width = 100 };
+    readonly Button editGroupsButton = new() { Text = "Edit groups", Width = 100 };
+    readonly Button editSettingsButton = new() { Text = "Edit settings", Width = 100 };
+    readonly Button exampleButton = new() { Text = "Example", Width = 100 };
     readonly ComboBox libraryBox = new() { Dock = DockStyle.Fill };
     readonly ComboBox languageBox = new() { Dock = DockStyle.Fill };
     readonly ComboBox versionBox = new() { Dock = DockStyle.Fill };
@@ -51,7 +57,9 @@ sealed class MainForm : Form
     readonly Button cancelButton = new() { Text = "Cancel", Width = 80, Enabled = false };
     readonly ProgressBar progressBar = new() { Anchor = AnchorStyles.Left | AnchorStyles.Right };
     readonly Label statusLabel = new() { AutoSize = true, Anchor = AnchorStyles.Left };
-    readonly TextBox logBox = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = SystemColors.Window, Font = new Font("Consolas", 9F), Dock = DockStyle.Fill };
+    readonly Button clearLogButton = new() { Text = "Clear Log", Width = 80 };
+    readonly BoldTextBox logBox = new() { AccessibleName = "Log" };
+    readonly LogWriter logWriter;
 
     CancellationTokenSource? cancelSource;   // set while a check runs
     bool closeWhenDone;                      // the window was closed during a check: close it when the check stops
@@ -70,7 +78,7 @@ sealed class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "MathML Validator";
         ClientSize = new Size(900, 720);
-        MinimumSize = new Size(700, 560);
+        MinimumSize = new Size(700, 595);
         StartPosition = FormStartPosition.CenterScreen;
 
         // Folder row: "Folder" and the path are lower than the buttons, so they have a row of their own at the top
@@ -89,19 +97,14 @@ sealed class MainForm : Form
         folderRow.Controls.Add(reloadButton, 2, 0);
 
         // Rules: rules.txt or groups from groups.txt
-        var rulesPanel = new TableLayoutPanel { ColumnCount = 1, RowCount = 4, Dock = DockStyle.Fill };
+        var rulesPanel = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Dock = DockStyle.Fill };
         rulesPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));   // keeps the group list and its scroll bar inside the box
         rulesPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rulesPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rulesPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        rulesPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rulesPanel.Controls.Add(rulesTxtRadio, 0, 0);
         rulesPanel.Controls.Add(groupsRadio, 0, 1);
         rulesPanel.Controls.Add(groupsList, 0, 2);
-        var editRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        editRow.Controls.Add(editRulesButton);
-        editRow.Controls.Add(editGroupsButton);
-        rulesPanel.Controls.Add(editRow, 0, 3);
         var rulesBox = new GroupBox { Text = "Rules", Dock = DockStyle.Fill };
         rulesBox.Controls.Add(rulesPanel);
 
@@ -132,6 +135,10 @@ sealed class MainForm : Form
         settingsRow.Controls.Add(rulesBox, 0, 0);
         settingsRow.Controls.Add(filtersBox, 1, 0);
 
+        // The rule list, the text files and an example: a row of its own, because a small window has no room for it in the Rules box
+        var editRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
+        editRow.Controls.AddRange(listRulesButton, editRulesButton, editGroupsButton, editSettingsButton, exampleButton);
+
         // The EPUB files
         var epubHeader = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
         epubHeader.Controls.Add(new Label { Text = "EPUB files (drop files here to add them, double-click a file to open its report):", AutoSize = true, Margin = new Padding(3, 6, 12, 3) });
@@ -155,32 +162,44 @@ sealed class MainForm : Form
         runRow.Controls.Add(progressBar, 2, 0);
         runRow.Controls.Add(statusLabel, 3, 0);
 
-        var root = new TableLayoutPanel { ColumnCount = 1, RowCount = 7, Dock = DockStyle.Fill, Padding = new Padding(8) };
+        // "Log" and Clear Log
+        var logHeader = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
+        logHeader.Controls.Add(new Label { Text = "Log", AutoSize = true, Margin = new Padding(3, 7, 6, 3) });
+        logHeader.Controls.Add(clearLogButton);
+
+        var root = new TableLayoutPanel { ColumnCount = 1, RowCount = 8, Dock = DockStyle.Fill, Padding = new Padding(8) };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));   // keeps everything inside the window, also on a screen with another scaling
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // folder
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));     // rules and filters
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // rule list, Edit buttons and example
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // EPUB header
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));       // EPUB list
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // run row
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // log label
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));          // log header
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));       // log
         root.Controls.Add(folderRow, 0, 0);
         root.Controls.Add(settingsRow, 0, 1);
-        root.Controls.Add(epubHeader, 0, 2);
-        root.Controls.Add(epubList, 0, 3);
-        root.Controls.Add(runRow, 0, 4);
-        root.Controls.Add(new Label { Text = "Log", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }, 0, 5);
-        root.Controls.Add(logBox, 0, 6);
+        root.Controls.Add(editRow, 0, 2);
+        root.Controls.Add(epubHeader, 0, 3);
+        root.Controls.Add(epubList, 0, 4);
+        root.Controls.Add(runRow, 0, 5);
+        root.Controls.Add(logBox, 0, 7);          // added before its header, so that the focus goes from Run and Cancel to the log and not to Clear Log
+        root.Controls.Add(logHeader, 0, 6);
         Controls.Add(root);
 
         // Everything the check writes to the console goes to the log
-        Console.SetOut(new LogWriter(logBox));
+        logWriter = new LogWriter(logBox);
+        Console.SetOut(logWriter);
         folderBox.Text = folder;
 
         browseButton.Click += (s, e) => BrowseFolder();
         reloadButton.Click += (s, e) => LoadFolder();
+        listRulesButton.Click += (s, e) => ShowText("All rules", WriteRuleList);
         editRulesButton.Click += (s, e) => EditFile("rules.txt", "The first check with rules.txt writes one with all rules.", "Save it, then press Run.");
         editGroupsButton.Click += (s, e) => EditFile("groups.txt", "The first check writes an example.", "Save it, then press Reload to see the changes.");
+        editSettingsButton.Click += (s, e) => EditFile("settings.txt", "Reload writes an example.", "Save it, then press Reload to use the changes.");
+        exampleButton.Click += (s, e) => ShowText("Example", WriteExample);
+        clearLogButton.Click += (s, e) => logWriter.Clear();
         groupsList.ItemCheck += (s, e) => { if (e.NewValue == CheckState.Checked) groupsRadio.Checked = true; };
         tickAllLink.LinkClicked += (s, e) => TickAll(true);
         tickNoneLink.LinkClicked += (s, e) => TickAll(false);
@@ -463,7 +482,7 @@ sealed class MainForm : Form
         progressBar.Value = 0;
         statusLabel.Text = $"0 of {epubs.Count}";
         SetRunning(true);
-        Log($"--- Check started {DateTime.Now:yyyy-MM-dd HH:mm:ss} ---");
+        logWriter.WriteHeading($"* New run {DateTime.Now:yyyy-MM-dd HH:mm}");
 
         var progress = new Progress<EpubResult>(ShowProgress);
         try
@@ -531,7 +550,7 @@ sealed class MainForm : Form
         runButton.Enabled = !running;
         cancelButton.Enabled = running;
         foreach (var control in new Control[] { browseButton, reloadButton, rulesTxtRadio, groupsRadio, groupsList, editRulesButton, editGroupsButton,
-                                                libraryBox, languageBox, versionBox, overwriteBox, tickAllLink, tickNoneLink })
+                                                editSettingsButton, libraryBox, languageBox, versionBox, overwriteBox, tickAllLink, tickNoneLink })
             control.Enabled = !running;
     }
 
@@ -566,7 +585,7 @@ sealed class MainForm : Form
         LoadFolder();
     }
 
-    /// <summary>Opens rules.txt or groups.txt in Notepad</summary>
+    /// <summary>Opens rules.txt, groups.txt or settings.txt in Notepad</summary>
     /// <param name="name">The file name</param>
     /// <param name="whenMissing">Shown when the file does not exist: how it gets there</param>
     /// <param name="afterEdit">Written to the log: what to do after editing</param>
@@ -587,6 +606,73 @@ sealed class MainForm : Form
         {
             MessageBox.Show(this, $"Could not open {name}:\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    /// <summary>Shows text in a small window, which can stay open next to Notepad so that text can be copied from it</summary>
+    /// <param name="title">The title of the small window; if it is already open, it comes to the front</param>
+    /// <param name="write">Writes the text to its text box</param>
+    void ShowText(string title, Action<BoldTextBox> write)
+    {
+        var window = OwnedForms.FirstOrDefault(f => f.Text == title);
+        if (window != null)
+        {
+            window.Activate();
+            return;
+        }
+
+        var box = new BoldTextBox { BorderStyle = BorderStyle.None };
+        window = new Form { Text = title, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, BackColor = box.BackColor, Padding = new Padding(8, 8, 0, 0) };
+        window.SuspendLayout();   // without this, the size does not follow the scaling of the screen
+        window.AutoScaleDimensions = new SizeF(96F, 96F);
+        window.AutoScaleMode = AutoScaleMode.Dpi;
+        window.ClientSize = new Size(700, 460);
+        window.Controls.Add(box);
+        window.ResumeLayout(false);
+        window.PerformLayout();
+        window.Load += (s, e) => { write(box); box.Select(0, 0); };
+        window.Show(this);
+    }
+
+    /// <summary>Writes the ID and description of every rule. The other lines are comments, so any part can be pasted in rules.txt or groups.txt</summary>
+    static void WriteRuleList(BoldTextBox box)
+    {
+        box.AppendText($"# All {Tests.TESTS.Count} rules. Copy the IDs you need to rules.txt, or to a group in groups.txt.\n\n");
+        foreach (var rule in Tests.TESTS)
+        {
+            box.AppendBoldLine(rule.Id);
+            box.AppendText($"# {rule.Description}\n\n");
+        }
+    }
+
+    /// <summary>Writes an example of rules.txt, groups.txt and settings.txt</summary>
+    static void WriteExample(BoldTextBox box)
+    {
+        box.AppendBoldLine("Example of rules.txt");
+        box.AppendText("""
+              math-hyphen-minus-used
+              math-missing-invisible-times
+
+
+            """);
+        box.AppendBoldLine("Example of groups.txt");
+        box.AppendText("""
+              Group = tibi-basic
+                math-mfenced
+                math-hyphen-minus-used
+                math-missing-invisible-times
+              Group = tibi-extra
+                math-hyphen-minus-used
+                math-missing-invisible-times
+
+
+            """);
+        box.AppendBoldLine("Example of settings.txt");
+        box.AppendText("""
+              group = tibi-basic
+
+              # Or more than one group. Use only one "group" line, because only the last one counts:
+              group = tibi-basic, tibi-extra
+            """);
     }
 
     /// <summary>True when the mouse is over the check box of a file in the list</summary>
